@@ -1,0 +1,60 @@
+name: Check OwO Spec Drift
+
+on:
+  workflow_call:
+    inputs:
+      spec_ref:
+        description: 'Git ref in OwO-Workshop/owo-spec to validate against'
+        required: false
+        default: 'main'
+        type: string
+      ignore_version:
+        description: 'Compare synced file contents only without requiring SPEC_VERSION pin match'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  check-spec:
+    name: Verify .owo-spec parity with OwO-Workshop/owo-spec
+    runs-on: macos-15
+    env:
+      SPEC_REF: ${{ inputs.spec_ref }}
+      IGNORE_VERSION: ${{ inputs.ignore_version }}
+    steps:
+      - name: Validate workflow inputs
+        run: |
+          set -euo pipefail
+          if ! printf '%s\n' "$SPEC_REF" | grep -qE '^[A-Za-z0-9._/-]+$'; then
+            printf 'Invalid spec_ref input: %s\n' "$SPEC_REF" >&2
+            exit 1
+          fi
+          if printf '%s\n' "$SPEC_REF" | grep -qE '(^|/)\.\.(/|$)'; then
+            printf 'Disallowed traversal in spec_ref: %s\n' "$SPEC_REF" >&2
+            exit 1
+          fi
+
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Checkout OwO-Workshop/owo-spec
+        uses: actions/checkout@v4
+        with:
+          repository: OwO-Workshop/owo-spec
+          ref: ${{ inputs.spec_ref }}
+          fetch-depth: 0
+          path: spec
+
+      - name: Run sync-spec.sh --check
+        run: |
+          set -euo pipefail
+          ARGS=(--check --spec-dir "${GITHUB_WORKSPACE}/spec" --target "${GITHUB_WORKSPACE}/repo")
+          if [ "$IGNORE_VERSION" = "true" ]; then
+            ARGS+=(--ignore-version)
+          fi
+          /bin/bash "${GITHUB_WORKSPACE}/spec/scripts/sync-spec.sh" "${ARGS[@]}"
