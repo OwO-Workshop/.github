@@ -1,0 +1,252 @@
+name: Attest and Verify Release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release Git tag (vX.Y.Z or <component>-vX.Y.Z)'
+        required: true
+        type: string
+      artifact_name:
+        description: 'Name of the GitHub Actions artifact containing release files'
+        required: true
+        type: string
+      verify_macos:
+        description: 'Verify macOS codesign, spctl, dual-stapled notarization, and zero-network entitlements on .dmg/.app files'
+        required: false
+        default: false
+        type: boolean
+      allow_network_entitlements:
+        description: 'Allow com.apple.security.network.client/server (Zone B2 fetcher only; default false)'
+        required: false
+        default: false
+        type: boolean
+      create_release:
+        description: 'Create/update GitHub Release with artifacts, SHA256SUMS.txt, and offline .sigstore.json bundles'
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: 'Mark GitHub Release as prerelease'
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: 'Create GitHub Release as draft'
+        required: false
+        default: false
+        type: boolean
+    outputs:
+      sha256sums_sha256:
+        description: 'SHA-256 digest of the generated SHA256SUMS.txt manifest'
+        value: ${{ jobs.attest-and-verify.outputs.sha256sums_sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  attest-and-verify:
+    name: Checksum, Attest & Self-Verify Release
+    runs-on: macos-15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      sha256sums_sha256: ${{ steps.checksums.outputs.sha256sums_sha256 }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      ARTIFACT_NAME: ${{ inputs.artifact_name }}
+      VERIFY_MACOS: ${{ inputs.verify_macos }}
+      ALLOW_NETWORK_ENTITLEMENTS: ${{ inputs.allow_network_entitlements }}
+      CREATE_RELEASE: ${{ inputs.create_release }}
+      IS_PRERELEASE: ${{ inputs.prerelease }}
+      IS_DRAFT: ${{ inputs.draft }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate workflow inputs
+        run: |
+          set -euo pipefail
+          if ! printf '%s\n' "$RELEASE_TAG" | grep -qE '^([a-z0-9-]+-)?v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            printf 'Invalid release tag: %s\n' "$RELEASE_TAG" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$ARTIFACT_NAME" | grep -qE '^[A-Za-z0-9._-]+$'; then
+            printf 'Invalid artifact_name: %s\n' "$ARTIFACT_NAME" >&2
+            exit 1
+          fi
+
+      - name: Download staged release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ${{ runner.temp }}/release-stage
+
+      - name: Generate sorted SHA256SUMS.txt
+        id: checksums
+        run: |
+          set -euo pipefail
+          STAGE_DIR="${RUNNER_TEMP}/release-stage"
+          cd "$STAGE_DIR"
+          rm -f -- SHA256SUMS.txt *.sigstore.json
+
+          FILES=()
+          while IFS= read -r f; do
+            [ -n "$f" ] && FILES+=("$f")
+          done < <(find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' ! -name '*.sigstore.json' -print | sed 's|^\./||' | LC_ALL=C sort)
+
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            printf 'No release artifacts found in %s\n' "$STAGE_DIR" >&2
+            exit 1
+          fi
+
+          shasum -a 256 -- "${FILES[@]}" > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          SUMS_SHA="$(shasum -a 256 SHA256SUMS.txt | awk '{print $1}')"
+          printf 'sha256sums_sha256=%s\n' "$SUMS_SHA" >> "$GITHUB_OUTPUT"
+
+          SUBJECT_LINES=""
+          for f in "${FILES[@]}"; do
+            SUBJECT_LINES="${SUBJECT_LINES}${STAGE_DIR}/${f}"$'\n'
+          done
+          {
+            printf 'subject_paths<<EOF\n'
+            printf '%s' "$SUBJECT_LINES"
+            printf 'EOF\n'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attest release artifacts (SLSA Sigstore)
+        id: attest_artifacts
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.checksums.outputs.subject_paths }}
+
+      - name: Attest SHA256SUMS.txt (SLSA Sigstore)
+        id: attest_sums
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release-stage/SHA256SUMS.txt
+
+      - name: Materialize offline .sigstore.json bundles
+        env:
+          ARTIFACTS_BUNDLE: ${{ steps.attest_artifacts.outputs.bundle-path }}
+          SUMS_BUNDLE: ${{ steps.attest_sums.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="${RUNNER_TEMP}/release-stage"
+          if [ ! -s "$ARTIFACTS_BUNDLE" ] || [ ! -s "$SUMS_BUNDLE" ]; then
+            printf 'Missing Sigstore bundle output from actions/attest-build-provenance\n' >&2
+            exit 1
+          fi
+          cp -- "$SUMS_BUNDLE" "${STAGE_DIR}/SHA256SUMS.txt.sigstore.json"
+          while IFS= read -r line; do
+            fname="${line#*  }"
+            cp -- "$ARTIFACTS_BUNDLE" "${STAGE_DIR}/${fname}.sigstore.json"
+          done < "${STAGE_DIR}/SHA256SUMS.txt"
+          ls -la "$STAGE_DIR"
+
+      - name: Publish GitHub Release
+        if: inputs.create_release
+        run: |
+          set -euo pipefail
+          STAGE_DIR="${RUNNER_TEMP}/release-stage"
+          ASSETS=()
+          while IFS= read -r f; do
+            [ -n "$f" ] && ASSETS+=("${STAGE_DIR}/${f}")
+          done < <(cd "$STAGE_DIR" && find . -maxdepth 1 -type f -print | sed 's|^\./||' | LC_ALL=C sort)
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber -- "${ASSETS[@]}"
+          else
+            CREATE_ARGS=("$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TAG" --generate-notes)
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            if [ "$IS_DRAFT" = "true" ]; then
+              CREATE_ARGS+=(--draft)
+            fi
+            gh release create "${CREATE_ARGS[@]}" -- "${ASSETS[@]}"
+          fi
+
+      - name: Fail-closed CI self-verification gate
+        run: |
+          set -euo pipefail
+          VERIFY_DIR="$(mktemp -d "${RUNNER_TEMP}/release-verify.XXXXXX")"
+          chmod 700 "$VERIFY_DIR"
+          MOUNT_DIRS=()
+          cleanup() {
+            for m in "${MOUNT_DIRS[@]:-}"; do
+              [ -n "$m" ] && hdiutil detach -force "$m" >/dev/null 2>&1 || true
+            done
+            rm -rf -- "$VERIFY_DIR"
+          }
+          trap cleanup EXIT INT TERM
+
+          if [ "$CREATE_RELEASE" = "true" ]; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$VERIFY_DIR"
+          else
+            cp -R -- "${RUNNER_TEMP}/release-stage/." "$VERIFY_DIR/"
+          fi
+
+          cd "$VERIFY_DIR"
+          shasum -a 256 -c SHA256SUMS.txt
+
+          gh attestation verify "SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --bundle "SHA256SUMS.txt.sigstore.json"
+
+          while IFS= read -r line; do
+            fname="${line#*  }"
+            if [ ! -s "${fname}.sigstore.json" ]; then
+              printf 'Missing offline Sigstore bundle for %s\n' "$fname" >&2
+              exit 1
+            fi
+            gh attestation verify "$fname" \
+              --repo "$GITHUB_REPOSITORY" \
+              --bundle "${fname}.sigstore.json"
+          done < SHA256SUMS.txt
+
+          if [ "$VERIFY_MACOS" = "true" ]; then
+            check_entitlements() {
+              local bin="$1"
+              local ent
+              ent="$(codesign -d --entitlements :- "$bin" 2>/dev/null || true)"
+              if [ "$ALLOW_NETWORK_ENTITLEMENTS" != "true" ]; then
+                if printf '%s' "$ent" | grep -qE 'com\.apple\.security\.network\.(client|server)'; then
+                  printf 'Zero-network entitlements lint FAILED on %s\n' "$bin" >&2
+                  exit 1
+                fi
+              fi
+            }
+
+            for dmg in *.dmg; do
+              [ -e "$dmg" ] || continue
+              printf '=== Verifying macOS DMG: %s ===\n' "$dmg"
+              xcrun stapler validate "$dmg"
+              mnt="$(mktemp -d "${VERIFY_DIR}/mnt.XXXXXX")"
+              MOUNT_DIRS+=("$mnt")
+              hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null
+
+              APP_COUNT=0
+              while IFS= read -r app; do
+                [ -z "$app" ] && continue
+                APP_COUNT=$((APP_COUNT + 1))
+                codesign --verify --deep --strict --verbose=2 "$app"
+                spctl --assess --type execute --verbose "$app"
+                xcrun stapler validate "$app"
+                check_entitlements "$app"
+                while IFS= read -r nested; do
+                  [ -n "$nested" ] && check_entitlements "$nested"
+                done < <(find "$app" \( -name '*.xpc' -o -path '*/Contents/MacOS/*' \) -maxdepth 5 2>/dev/null)
+              done < <(find "$mnt" -maxdepth 2 -name '*.app')
+
+              if [ "$APP_COUNT" -eq 0 ]; then
+                printf 'No .app bundle found inside %s\n' "$dmg" >&2
+                exit 1
+              fi
+            done
+          fi
+
+          printf 'Self-verification gate PASSED for %s.\n' "$RELEASE_TAG"

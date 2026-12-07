@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Workflows, Action SHA Pinning & Version Sync Tests
+    runs-on: macos-15
+    steps:
+      - name: Checkout .github
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate workflow YAML syntax & SHA pinning
+        run: |
+          set -euo pipefail
+          ruby -ryaml -e 'Dir.glob(".github/workflows/*.yml").each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          sha_pin = re.compile(r"uses:\s+([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})\b")
+          any_uses = re.compile(r"^\s*-?\s*uses:\s+(\S+)", re.MULTILINE)
+          bad = []
+          for wf in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              if wf.name == "check-owo-spec.yml":
+                  continue
+              text = wf.read_text(encoding="utf-8")
+              for m in any_uses.finditer(text):
+                  ref = m.group(1)
+                  if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$", ref):
+                      bad.append(f"{wf}: unpinned action {ref}")
+          if bad:
+              print("\n".join(bad), file=sys.stderr)
+              sys.exit(1)
+          print("Action SHA pinning OK.")
+          PY
+
+      - name: Privacy & secret leak gate (ADR-0002)
+        run: |
+          set -euo pipefail
+          LEAK_PATTERN='/(Users|Volumes)/[a-zA-Z0-9._-]+/|(^|[^0-9])100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}([^0-9]|$)|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[po]_[A-Za-z0-9]{20,}|sk-(ant|proj)-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}'
+          MATCHES="$(git grep -n -I -E "$LEAK_PATTERN" || true)"
+          if [ -n "$MATCHES" ]; then
+            printf '%s\n' "$MATCHES" >&2
+            exit 1
+          fi
+          printf 'Privacy leak gate passed.\n'
+
+  test-version-sync:
+    name: Self-test verify-version-sync.yml
+    runs-on: macos-15
+    steps:
+      - name: Checkout .github
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Unit test verify-version-sync logic
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, pathlib, subprocess, tempfile, textwrap
+
+          # Extract the embedded python script directly from verify-version-sync.yml
+          raw = pathlib.Path(".github/workflows/verify-version-sync.yml").read_text(encoding="utf-8")
+          start = raw.index("python3 - <<'PY'\n") + len("python3 - <<'PY'\n")
+          end = raw.index("\n          PY", start)
+          script = textwrap.dedent(raw[start:end])
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = pathlib.Path(tmp)
+              (root / "Cargo.toml").write_text('[workspace.package]\nversion = "0.2.0"\n', encoding="utf-8")
+              (root / "package.json").write_text('{"name":"demo","version":"0.2.0"}\n', encoding="utf-8")
+              with (root / "Info.plist").open("wb") as fh:
+                  plistlib.dump({"CFBundleShortVersionString": "0.2.0"}, fh)
+
+              def run_case(env_extra, expect_ok):
+                  env = os.environ.copy()
+                  env.update(env_extra)
+                  p = subprocess.run(["python3", "-c", script], cwd=root, env=env, capture_output=True, text=True)
+                  if expect_ok and p.returncode != 0:
+                      raise AssertionError(f"expected pass, got rc={p.returncode}: {p.stderr}")
+                  if not expect_ok and p.returncode == 0:
+                      raise AssertionError(f"expected fail, got rc=0: {p.stdout}")
+
+              # 1. Matching manifests + matching tag -> pass
+              run_case({"CARGO_TOML": "Cargo.toml", "PACKAGE_JSON": "package.json", "INFO_PLIST": "Info.plist", "EXPECTED_TAG": "v0.2.0"}, True)
+              # 2. Component tag -> pass
+              run_case({"CARGO_TOML": "Cargo.toml", "EXPECTED_TAG": "companions-v0.2.0"}, True)
+              # 3. Tag mismatch -> fail
+              run_case({"CARGO_TOML": "Cargo.toml", "EXPECTED_TAG": "v0.3.0"}, False)
+              # 4. Path traversal -> fail
+              run_case({"CARGO_TOML": "../Cargo.toml"}, False)
+              # 5. Manifest drift -> fail
+              (root / "package.json").write_text('{"name":"demo","version":"0.2.1"}\n', encoding="utf-8")
+              run_case({"CARGO_TOML": "Cargo.toml", "PACKAGE_JSON": "package.json"}, False)
+
+          print("All 5 verify-version-sync unit tests PASSED.")
+          PY

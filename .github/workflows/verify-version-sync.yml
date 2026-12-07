@@ -1,0 +1,166 @@
+name: Verify Version Sync
+
+on:
+  workflow_call:
+    inputs:
+      cargo_toml:
+        description: 'Comma-separated Cargo.toml paths to verify'
+        required: false
+        default: ''
+        type: string
+      info_plist:
+        description: 'Comma-separated Info.plist paths to verify'
+        required: false
+        default: ''
+        type: string
+      package_json:
+        description: 'Comma-separated package.json paths to verify'
+        required: false
+        default: ''
+        type: string
+      plugin_json:
+        description: 'Comma-separated plugin.json paths to verify'
+        required: false
+        default: ''
+        type: string
+      pyproject_toml:
+        description: 'Comma-separated pyproject.toml paths to verify'
+        required: false
+        default: ''
+        type: string
+      expected_tag:
+        description: 'Optional Git tag (vX.Y.Z or <component>-vX.Y.Z) that all manifests must match'
+        required: false
+        default: ''
+        type: string
+    outputs:
+      version:
+        description: 'Verified SemVer X.Y.Z version shared across all manifests'
+        value: ${{ jobs.verify-version-sync.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version-sync:
+    name: Verify manifest versions match
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    env:
+      CARGO_TOML: ${{ inputs.cargo_toml }}
+      INFO_PLIST: ${{ inputs.info_plist }}
+      PACKAGE_JSON: ${{ inputs.package_json }}
+      PLUGIN_JSON: ${{ inputs.plugin_json }}
+      PYPROJECT_TOML: ${{ inputs.pyproject_toml }}
+      EXPECTED_TAG: ${{ inputs.expected_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify manifest versions and optional tag parity
+        id: check
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import plistlib
+          import re
+          import sys
+          import tomllib
+
+          SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$")
+          TAG_RE = re.compile(r"^(?:[a-z0-9-]+-)?v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$")
+          ROOT = pathlib.Path.cwd().resolve()
+
+          def split_paths(raw: str) -> list[str]:
+              return [item.strip() for item in raw.split(",") if item.strip()]
+
+          def safe_path(rel: str) -> pathlib.Path:
+              if rel.startswith("/") or ".." in pathlib.PurePosixPath(rel).parts:
+                  raise ValueError(f"disallowed path: {rel}")
+              resolved = (ROOT / rel).resolve()
+              if not resolved.is_relative_to(ROOT):
+                  raise ValueError(f"path escapes workspace: {rel}")
+              if not resolved.is_file():
+                  raise FileNotFoundError(f"manifest not found: {rel}")
+              return resolved
+
+          def read_cargo(path: pathlib.Path) -> str:
+              doc = tomllib.loads(path.read_text(encoding="utf-8"))
+              ws_ver = doc.get("workspace", {}).get("package", {}).get("version")
+              if isinstance(ws_ver, str):
+                  return ws_ver
+              pkg_ver = doc.get("package", {}).get("version")
+              if isinstance(pkg_ver, str):
+                  return pkg_ver
+              raise ValueError(f"no string version in {path.relative_to(ROOT)}")
+
+          def read_plist(path: pathlib.Path) -> str:
+              with path.open("rb") as fh:
+                  doc = plistlib.load(fh)
+              ver = doc.get("CFBundleShortVersionString")
+              if not isinstance(ver, str):
+                  raise ValueError(f"no CFBundleShortVersionString in {path.relative_to(ROOT)}")
+              return ver
+
+          def read_json_ver(path: pathlib.Path) -> str:
+              doc = json.loads(path.read_text(encoding="utf-8"))
+              ver = doc.get("version")
+              if not isinstance(ver, str):
+                  raise ValueError(f"no string version in {path.relative_to(ROOT)}")
+              return ver
+
+          def read_pyproject(path: pathlib.Path) -> str:
+              doc = tomllib.loads(path.read_text(encoding="utf-8"))
+              ver = doc.get("project", {}).get("version") or doc.get("tool", {}).get("poetry", {}).get("version")
+              if not isinstance(ver, str):
+                  raise ValueError(f"no string version in {path.relative_to(ROOT)}")
+              return ver
+
+          readers = [
+              ("CARGO_TOML", read_cargo),
+              ("INFO_PLIST", read_plist),
+              ("PACKAGE_JSON", read_json_ver),
+              ("PLUGIN_JSON", read_json_ver),
+              ("PYPROJECT_TOML", read_pyproject),
+          ]
+
+          found: list[tuple[str, str]] = []
+          for env_key, reader in readers:
+              for rel in split_paths(os.environ.get(env_key, "")):
+                  p = safe_path(rel)
+                  ver = reader(p).strip()
+                  if not SEMVER_RE.match(ver):
+                      raise ValueError(f"non-SemVer version {ver!r} in {rel}")
+                  found.append((rel, ver))
+
+          if not found:
+              raise ValueError("at least one manifest input must be provided")
+
+          versions = {ver for _, ver in found}
+          for rel, ver in found:
+              print(f"  {rel}: {ver}")
+
+          if len(versions) != 1:
+              raise ValueError(f"manifest version mismatch: {found}")
+
+          agreed = next(iter(versions))
+          expected_tag = os.environ.get("EXPECTED_TAG", "").strip()
+          if expected_tag:
+              m = TAG_RE.match(expected_tag)
+              if not m:
+                  raise ValueError(f"expected_tag {expected_tag!r} is not a valid vX.Y.Z or <component>-vX.Y.Z tag")
+              tag_ver = m.group(1)
+              if tag_ver != agreed:
+                  raise ValueError(f"tag {expected_tag} ({tag_ver}) does not match manifests ({agreed})")
+              print(f"OK: tag {expected_tag} matches all manifests ({agreed})")
+          else:
+              print(f"OK: all {len(found)} manifest(s) agree on {agreed}")
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"version={agreed}\n")
+          PY
