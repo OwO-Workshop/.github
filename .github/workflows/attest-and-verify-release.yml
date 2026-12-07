@@ -195,6 +195,7 @@ jobs:
 
           gh attestation verify "SHA256SUMS.txt" \
             --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "OwO-Workshop/.github/.github/workflows/attest-and-verify-release.yml" \
             --bundle "SHA256SUMS.txt.sigstore.json"
 
           while IFS= read -r line; do
@@ -205,6 +206,7 @@ jobs:
             fi
             gh attestation verify "$fname" \
               --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "OwO-Workshop/.github/.github/workflows/attest-and-verify-release.yml" \
               --bundle "${fname}.sigstore.json"
           done < SHA256SUMS.txt
 
