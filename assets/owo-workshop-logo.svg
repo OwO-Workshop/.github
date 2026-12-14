@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="480" height="480" role="img" aria-label="OwO Workshop">
+  <rect x="0.5" y="0.5" width="23" height="23" rx="5.5" fill="#141923" stroke="#232b3a" stroke-width="1"/>
+  <g transform="translate(4 4)" shape-rendering="crispEdges">
+    <path fill="#cbd5e1" d="M3 3h2v2H3zm8 0h2v2h-2zM3 5h10v8H3z"/>
+    <path fill="#0f131a" d="M5 7h2v2H5zm4 0h2v2H9z"/>
+    <rect x="7" y="10" width="2" height="1" fill="#7c8ba3"/>
+  </g>
+</svg>
