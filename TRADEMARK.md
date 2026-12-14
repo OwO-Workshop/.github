@@ -12,8 +12,7 @@ The following names, logos, and visual marks belong to `constdecimalserrno` (`ht
 - **OwO Core**, **OwO Mux**, **OwO Buddy**
 - **OwO Speak**, **OwO Macros**
 - **OwO Harness**, **OwO Monitor**
-- **OwO Hardware**, **OwO Terminal**, **OwO Pad**
-- **OwO Room**, **OwO Engine**, **OwO Pixel**, **OwO Maker**, **OwO Print**
+- **OwO Hardware**
 - The official **OwO Mux**, **OwO Speak**, and **OwO Macros** app icons, menu-bar face mark, and official **OwO Buddy** sprite set
 
 Note: We always pair `OwO` with a product noun (such as `OwO Core`, `OwO Mux`, `OwO Speak`, or `OwO Macros`) and never claim or use bare `OWO` on its own.
@@ -29,16 +28,16 @@ Note: We always pair `OwO` with a product noun (such as `OwO Core`, `OwO Mux`, `
 
 If you distribute a modified binary, firmware image, hosted web app, or manufactured hardware unit:
 
-1. **Rename the product:** Give your fork its own distinct name. Do not call it "OwO Core", "OwO Mux", "OwO Buddy", "OwO Speak", "OwO Macros", "OwO Harness", "OwO Monitor", "OwO Hardware", "OwO Terminal", "OwO Pad", "OwO Room", "OwO Engine", "OwO Pixel", "OwO Maker", or "OwO Print", and do not use a confusingly similar `OwO <Product>` name.
+1. **Rename the product:** Give your fork its own distinct name. Do not call it "OwO Core", "OwO Mux", "OwO Buddy", "OwO Speak", "OwO Macros", "OwO Harness", "OwO Monitor", or "OwO Hardware", and do not use a confusingly similar `OwO <Product>` name.
 2. **Swap out the logos and app icons:** Replace official app icons, menu-bar icons, and silkscreen/case brand marks with your own.
 3. **Keep license and attribution notices intact:** You may state truthfully in documentation or an About box that your project is "based on OwO Core by constdecimalserrno" (or the relevant repository), while keeping all required copyright and license notices.
 4. **No implied endorsement:** Do not register domains, social handles, package names, or store listings that imply your project is maintained or endorsed by `constdecimalserrno`.
 
 ## Third-Party Trademarks & Non-Affiliation
 
-- **OWO / OWO Haptics:** The OwO Line (`OwO Core`, `OwO Mux`, `OwO Buddy`, `OwO Speak`, `OwO Macros`, `OwO Harness`, `OwO Monitor`, `OwO Hardware`, `OwO Terminal`, `OwO Pad`, `OwO Room`, `OwO Engine`, `OwO Pixel`, `OwO Maker`, `OwO Print`) is an independent open-source developer-tooling project by `constdecimalserrno`. It is **not affiliated with, endorsed by, or sponsored by OWO / OWO Game (Boreal Technology S.L.)**, maker of wearable haptic gaming vests.
+- **OWO / OWO Haptics:** The OwO Line (`OwO Core`, `OwO Mux`, `OwO Buddy`, `OwO Speak`, `OwO Macros`, `OwO Harness`, `OwO Monitor`, `OwO Hardware`) is an independent open-source developer-tooling project by `constdecimalserrno`. It is **not affiliated with, endorsed by, or sponsored by OWO / OWO Game (Boreal Technology S.L.)**, maker of wearable haptic gaming vests.
 - **Other third-party marks:** `Claude` is a trademark of Anthropic, PBC. `Codex` and `OpenAI` are trademarks of OpenAI. `Antigravity` is a trademark of Google LLC. `Wooting` and `UwU` are trademarks of Wooting. Any reference to third-party products or services is strictly for compatibility and carries no endorsement or affiliation.
 
 ## Questions
 
-If you're unsure whether a use is fine - for example, community group buys of unmodified open-source OwO Hardware units - open a GitHub issue on the relevant repository and ask.
+If you're unsure whether a use is fine - for example, community distributions or third-party integrations - open a GitHub issue on the relevant repository and ask.

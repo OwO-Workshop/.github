@@ -1,6 +1,6 @@
 # Security Policy
 
-Every project in **The OwO Line** runs locally on your Apple Silicon machine with zero telemetry, no cloud backend, and no automatic modification of your agent configs. Even so, local tools touch real attack surfaces — Unix sockets, PTYs, SSH sessions, peer authentication, audio capture, camera extensions, HID/hotkeys, shell scripts, and USB firmware — so we take security reports seriously.
+Every project in **The OwO Line** runs locally on your Apple Silicon machine with zero telemetry, no cloud backend, and no automatic modification of your agent configs. Even so, local tools touch real attack surfaces — Unix sockets, PTYs, SSH sessions, peer authentication, audio capture, camera extensions, HID/hotkeys, and shell scripts — so we take security reports seriously.
 
 ## How to Report a Vulnerability
 
@@ -8,12 +8,12 @@ Every project in **The OwO Line** runs locally on your Apple Silicon machine wit
 
 Report it privately using **GitHub Security Advisories**:
 
-1. Open the affected repository's **Security** tab on GitHub (`OwO-Workshop/owo-core`, `OwO-Workshop/owo-speak`, `OwO-Workshop/owo-macros`, `OwO-Workshop/owo-harness`, or `OwO-Workshop/owo-hardware`).
+1. Open the affected repository's **Security** tab on GitHub (`OwO-Workshop/owo-core`, `OwO-Workshop/owo-speak`, `OwO-Workshop/owo-macros`, or `OwO-Workshop/owo-harness`).
 2. Click **Report a vulnerability** to open a private advisory.
 3. Include:
-   - Affected repo, version / commit SHA, and OS or hardware revision.
+   - Affected repo, version / commit SHA, and macOS version.
    - Steps to reproduce or a minimal proof of concept.
-   - What the impact is (for example: local privilege escalation, cross-session command injection, socket permission or peer-auth bypass, zero-network violation, or malicious USB/serial input).
+   - What the impact is (for example: local privilege escalation, cross-session command injection, socket permission or peer-auth bypass, or a zero-network violation).
 
 ## What to Expect
 
@@ -29,7 +29,6 @@ This is an open-source solo-maintained project line, not a 24/7 enterprise SOC, 
 - **OwO Speak (`owo-speak`):** Zone B1 zero-network enforcement, local dictation/meeting/snippet data boundaries, and sandboxed `CMIOExtension` virtual camera overlay boundaries.
 - **OwO Macros (`owo-macros`):** Wooting UwU HID keypad handling, macOS Accessibility and global hotkey boundaries, menu-bar Studio UI, and `OwoCtlSwift` IPC to `~/.owo/` / `owod.sock`.
 - **OwO Harness (`owo-harness`):** Shell scripts, install/migration paths, status-line parsing of untrusted fields (`OwO Monitor`), and prompt-injection guardrails in bundled rules/skills.
-- **OwO Hardware (`owo-hardware`, *Paused / Post-MVP*):** ESP32-S3 and RP2040 firmware, USB CDC / WebSerial protocol parsing, Vial WebHID boundaries, and firmware update / factory-wipe safeguards.
 
 ## Out of Scope
 

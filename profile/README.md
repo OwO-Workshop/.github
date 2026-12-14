@@ -13,14 +13,9 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Goose, Aider, or any CLI c
 | [owo-macros](https://github.com/OwO-Workshop/owo-macros) | Native macOS Wooting UwU HID keypad, global hotkeys, menu-bar Studio UI, and shared `OwoCtlSwift` library. | Apache-2.0 |
 | [owo-harness](https://github.com/OwO-Workshop/owo-harness) | Layer 0 agent-agnostic dev harness (`AGENTS.md`, portable skills, artifacts, ticket runbook, `OwO Monitor`). | MIT |
 | [homebrew-owo](https://github.com/OwO-Workshop/homebrew-owo) | Official Homebrew tap (`brew tap OwO-Workshop/owo`). | MIT |
-| [owo-hardware](https://github.com/OwO-Workshop/owo-hardware) | *Paused / Post-MVP* — ESP32-S3 & RP2040 hardware firmware. | Apache-2.0 + CERN-OHL-P-2.0 |
 | [owo-site](https://github.com/OwO-Workshop/owo-site) | Super-simple landing page ([owoworkshop.dev](https://owoworkshop.dev)). | Apache-2.0 |
 
-## Studio & Creative Tools
-
-Separate local-first Apple Silicon creative and studio repos (all `Apache-2.0`):
-
-- [owo-room](https://github.com/OwO-Workshop/owo-room) (P2P video & voice co-working) · [owo-engine](https://github.com/OwO-Workshop/owo-engine) (deterministic Rust low-poly 3D engine) · [owo-pixel](https://github.com/OwO-Workshop/owo-pixel) (pixel art & retro texture editor) · [owo-maker](https://github.com/OwO-Workshop/owo-maker) (local CAD/ECAD/Blender DFM toolkit) · [owo-print](https://github.com/OwO-Workshop/owo-print) (LAN-only 3D printer control & slicing)
+**OwO Hardware** — coming later.
 
 ## Forever Open Source
 
